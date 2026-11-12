@@ -9,7 +9,7 @@ use crate::config::Config;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use ignore::WalkBuilder;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::UNIX_EPOCH;
 
 #[derive(Clone, Debug)]
@@ -24,8 +24,9 @@ pub struct FileEntry {
     pub mtime_ns: i64,
 }
 
-/// Exclude matcher anchored at `root` (patterns with a slash are relative to it).
-pub fn exclude_matcher(cfg: &Config, root: &Path) -> Gitignore {
+/// Compile the exclude matcher anchored at `root` (patterns with a slash are
+/// relative to it), without the cache.
+pub fn exclude_matcher_uncached(cfg: &Config, root: &Path) -> Gitignore {
     let mut b = GitignoreBuilder::new(root);
     for line in cfg.exclude_lines() {
         let _ = b.add_line(None, &line);
@@ -33,13 +34,78 @@ pub fn exclude_matcher(cfg: &Config, root: &Path) -> Gitignore {
     b.build().unwrap_or_else(|_| Gitignore::empty())
 }
 
+/// The exclude matcher for one unit root. The compiled pattern set is
+/// shared by every root (it does not depend on the root: the `ignore` crate
+/// uses a gitignore's root only to strip it off the path before matching);
+/// each matcher just remembers its own root, strips it itself and hands the
+/// relative path to the shared set, which is exactly what a matcher built
+/// for that root would have done.
+#[derive(Clone)]
+pub struct ExcludeMatcher {
+    set: Arc<Gitignore>,
+    root: PathBuf,
+}
+
+impl ExcludeMatcher {
+    /// Is `path` (a path outside the root is matched as given, as before) ignored?
+    /// Same answer as `Gitignore::matched(..).is_ignore()` on a matcher
+    /// built with [`exclude_matcher_uncached`] for this root.
+    pub fn matched_ignore(&self, path: &Path, is_dir: bool) -> bool {
+        match path.strip_prefix(&self.root) {
+            Ok(rel) => self.set.matched(rel, is_dir).is_ignore(),
+            // Outside the root a root-anchored matcher left the path as it
+            // was; the shared set (anchored at ".") does the same.
+            Err(_) => self.set.matched(path, is_dir).is_ignore(),
+        }
+    }
+
+    /// Like [`ExcludeMatcher::matched_ignore`], also checking every parent
+    /// below the root.
+    pub fn matched_or_parent_ignore(&self, path: &Path, is_dir: bool) -> bool {
+        match path.strip_prefix(&self.root) {
+            Ok(rel) => self
+                .set
+                .matched_path_or_any_parents(rel, is_dir)
+                .is_ignore(),
+            // The `ignore` crate asserts on this in debug builds; callers
+            // guard with `starts_with`, so say "not excluded".
+            Err(_) => false,
+        }
+    }
+}
+
+type SharedSet = Mutex<Option<(Vec<String>, Arc<Gitignore>)>>;
+
+/// Exclude matcher anchored at `root`. The pattern set is compiled once and
+/// shared; it is recompiled only if the exclude lines change.
+pub fn exclude_matcher(cfg: &Config, root: &Path) -> ExcludeMatcher {
+    static SET: OnceLock<SharedSet> = OnceLock::new();
+    let lines = cfg.exclude_lines();
+    let mut g = SET
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let set = match &*g {
+        Some((l, s)) if *l == lines => s.clone(),
+        _ => {
+            let s = Arc::new(exclude_matcher_uncached(cfg, Path::new(".")));
+            *g = Some((lines, s.clone()));
+            s
+        }
+    };
+    ExcludeMatcher {
+        set,
+        root: root.to_path_buf(),
+    }
+}
+
 /// Is `path` (absolute, under `root`) excluded by configuration? Checks the
 /// path and every parent below root, as a walk would have pruned them.
-pub fn is_excluded(m: &Gitignore, root: &Path, path: &Path, is_dir: bool) -> bool {
+pub fn is_excluded(m: &ExcludeMatcher, root: &Path, path: &Path, is_dir: bool) -> bool {
     if !path.starts_with(root) {
         return false;
     }
-    m.matched_path_or_any_parents(path, is_dir).is_ignore()
+    m.matched_or_parent_ignore(path, is_dir)
 }
 
 pub fn rel_string(root: &Path, p: &Path) -> Option<String> {
@@ -146,12 +212,11 @@ fn list_impl(
         .max_filesize(Some(cfg.max_file_size))
         .threads(cfg.thread_count().min(4));
     let root_owned: PathBuf = root.to_path_buf();
-    let excl = std::sync::Arc::new(excl);
     let file_excl = excl.clone();
     wb.filter_entry(move |e| {
         let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
         // The walk prunes top-down, so the entry itself is all we must check.
-        e.path() == root_owned || !excl.matched(e.path(), is_dir).is_ignore()
+        e.path() == root_owned || !excl.matched_ignore(e.path(), is_dir)
     });
     let visit = |e: &ignore::DirEntry| -> (Option<FileEntry>, Option<PathBuf>) {
         if with_dirs && e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
@@ -177,7 +242,7 @@ fn list_impl(
             // the excludes (secrets among them) are applied here again.
             if e.file_type().is_some_and(|t| !t.is_dir())
                 && e.depth() > 0
-                && file_excl.matched(e.path(), false).is_ignore()
+                && file_excl.matched_ignore(e.path(), false)
             {
                 continue;
             }
@@ -251,7 +316,7 @@ pub fn reaches(cfg: &Config, unit: &Path, target: &Path) -> bool {
     wb.filter_entry(move |e| {
         let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
         e.path() == unit_owned
-            || (target_owned.starts_with(e.path()) && !excl.matched(e.path(), is_dir).is_ignore())
+            || (target_owned.starts_with(e.path()) && !excl.matched_ignore(e.path(), is_dir))
     });
     for e in wb.build().flatten() {
         if e.path() == target {
@@ -271,7 +336,7 @@ pub fn reaches(cfg: &Config, unit: &Path, target: &Path) -> bool {
 /// would descend into but that are not units of their own (hidden names):
 /// a split root's index does not cover them.
 pub fn non_unit_children(cfg: &Config, root: &Path) -> Vec<String> {
-    let excl = std::sync::Arc::new(exclude_matcher(cfg, root));
+    let excl = exclude_matcher(cfg, root);
     let mut wb = WalkBuilder::new(root);
     wb.max_depth(Some(1))
         .hidden(!cfg.hidden)
@@ -284,7 +349,7 @@ pub fn non_unit_children(cfg: &Config, root: &Path) -> Vec<String> {
     let root_owned = root.to_path_buf();
     wb.filter_entry(move |e| {
         let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
-        e.path() == root_owned || (is_dir && !excl.matched(e.path(), true).is_ignore())
+        e.path() == root_owned || (is_dir && !excl.matched_ignore(e.path(), true))
     });
     let mut out: Vec<String> = wb
         .build()
@@ -320,7 +385,7 @@ pub fn fingerprint(files: &[FileEntry]) -> u64 {
 /// would descend into. Used to decide whether a filesystem event matters
 /// without re-walking the unit.
 pub fn corpus_entries(cfg: &Config, unit: &Path, dir: &Path) -> std::collections::HashSet<String> {
-    let excl = std::sync::Arc::new(exclude_matcher(cfg, unit));
+    let excl = exclude_matcher(cfg, unit);
     let mut wb = WalkBuilder::new(dir);
     wb.hidden(!cfg.hidden)
         .git_ignore(cfg.gitignore_for(dir))

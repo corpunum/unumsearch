@@ -80,7 +80,7 @@ fn main() {
                 let u = r.2;
                 par += best(&|| drop(walk::list_full_forced(&cfg, u, None, false, false)));
                 ser += best(&|| drop(walk::list_full_forced(&cfg, u, None, false, true)));
-                mat += best(&|| drop(walk::exclude_matcher(&cfg, u)));
+                mat += best(&|| drop(walk::exclude_matcher_uncached(&cfg, u)));
             }
             println!("  small units best-of-3: parallel {par:.3}s serial {ser:.3}s matcher-only {mat:.3}s");
         }

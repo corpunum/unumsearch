@@ -79,3 +79,132 @@ fn serial_and_parallel_listings_are_identical() {
     #[cfg(unix)]
     assert!(!names.iter().any(|n| n.starts_with("linkdir")));
 }
+
+#[test]
+fn cached_matcher_equals_uncached_per_root() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let cfg = Config {
+        excludes: vec![
+            "/scratch/".into(),
+            "*.jsonl".into(),
+            "pkg/gen/".into(),
+            "!keep.jsonl".into(),
+            "media/".into(),
+        ],
+        ..Config::default()
+    };
+    let rels = [
+        "scratch",
+        "scratch/x.rs",
+        "sub/scratch/x.rs",
+        "pkg/gen/o.rs",
+        "sub/pkg/gen/o.rs",
+        "d/a.jsonl",
+        "keep.jsonl",
+        "d/keep.jsonl",
+        "media/m.png",
+        "x/media/m.png",
+        ".env",
+        "d/.ssh/id_rsa",
+        "node_modules/m/i.js",
+        "src/lib.rs",
+    ];
+    for round in 0..2 {
+        for root in [a.path(), b.path(), a.path()] {
+            let cached = walk::exclude_matcher(&cfg, root);
+            let fresh = walk::exclude_matcher_uncached(&cfg, root);
+            assert_eq!(
+                cached.matched_ignore(root, true),
+                fresh.matched(root, true).is_ignore()
+            );
+            for rel in rels {
+                for is_dir in [false, true] {
+                    let p = root.join(rel);
+                    assert_eq!(
+                        walk::is_excluded(&cached, root, &p, is_dir),
+                        fresh.matched_path_or_any_parents(&p, is_dir).is_ignore(),
+                        "round {round} {rel}"
+                    );
+                    assert_eq!(
+                        cached.matched_ignore(&p, is_dir),
+                        fresh.matched(&p, is_dir).is_ignore()
+                    );
+                }
+            }
+        }
+    }
+    // Anchoring is per root: /scratch/ hits the top level only, for each root.
+    for root in [a.path(), b.path()] {
+        let m = walk::exclude_matcher(&cfg, root);
+        assert!(walk::is_excluded(
+            &m,
+            root,
+            &root.join("scratch/x.rs"),
+            false
+        ));
+        assert!(!walk::is_excluded(
+            &m,
+            root,
+            &root.join("sub/scratch/x.rs"),
+            false
+        ));
+        assert!(!walk::is_excluded(
+            &m,
+            root,
+            &root.join("keep.jsonl"),
+            false
+        ));
+    }
+    // A different config for the same root must not get the stale matcher.
+    let cfg2 = Config::default();
+    let m = walk::exclude_matcher(&cfg2, a.path());
+    assert!(!walk::is_excluded(
+        &m,
+        a.path(),
+        &a.path().join("scratch/x.rs"),
+        false
+    ));
+    let m = walk::exclude_matcher(&cfg, a.path());
+    assert!(walk::is_excluded(
+        &m,
+        a.path(),
+        &a.path().join("scratch/x.rs"),
+        false
+    ));
+}
+
+#[test]
+fn matcher_paths_outside_root_behave_as_before() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let cfg = Config {
+        excludes: vec!["*.jsonl".into(), "media/".into(), "/scratch/".into()],
+        ..Config::default()
+    };
+    let root = a.path();
+    let cached = walk::exclude_matcher(&cfg, root);
+    let fresh = walk::exclude_matcher_uncached(&cfg, root);
+    let outside = [
+        b.path().join("d/a.jsonl"),
+        b.path().join("media/m.png"),
+        b.path().join("scratch/x.rs"),
+        b.path().join("src/lib.rs"),
+        std::path::PathBuf::from("/etc/x.jsonl"),
+        std::path::PathBuf::from("rel/media/m.png"),
+    ];
+    for p in &outside {
+        for is_dir in [false, true] {
+            assert_eq!(
+                cached.matched_ignore(p, is_dir),
+                fresh.matched(p, is_dir).is_ignore(),
+                "matched {p:?}"
+            );
+            // The parents variant is never asked about outside paths (the
+            // `ignore` crate asserts on them); it says "not excluded".
+            assert!(!cached.matched_or_parent_ignore(p, is_dir));
+            // The public helper still refuses paths outside the root.
+            assert!(!walk::is_excluded(&cached, root, p, is_dir));
+        }
+    }
+}
