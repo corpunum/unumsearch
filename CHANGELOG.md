@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **CLI `search` has a default cap, and `-m` bounds files under `-l`.** Before, `-l` ignored `-m` and
+  could print up to 20,000 paths (2.9 MB for a common string on the rig). The CLI now defaults to 200
+  matches (was 1000) and, with `-l`, `-m` also caps the file list (`--max-files` overrides). The
+  library and HTTP API defaults are unchanged. Aimed at small-context workers.
+
+## Unreleased
+
 - **`no_gitignore_roots`**: roots (or directories below them) whose walk ignores `.gitignore`/`.ignore` files, for trees whose allowlist-style `.gitignore` hides most of their files. `excludes` and secret excludes still apply.
 
 ## v0.1.12 (2026-11-12) - Watches That Stay True

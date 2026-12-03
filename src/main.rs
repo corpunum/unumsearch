@@ -24,7 +24,7 @@ COMMANDS (each accepts -h/--help):
       -i, --ignore-case           case-insensitive
       -g, --glob GLOB             include/exclude glob (repeatable, '!' negates)
       -l, --files-with-matches    only list files
-      -m, --max-matches N         cap on returned matches (default 1000)
+      -m, --max-matches N         cap on returned matches (CLI default 200; with -l it also caps files)
       --candidates                return unverified index candidates
       --no-scan                   do not scan roots the index does not cover
       --text                      ripgrep-style text output instead of JSON
@@ -231,6 +231,7 @@ fn main() {
             let mut pos: Vec<String> = vec![];
             let mut text = false;
             let mut all = false;
+            let (mut m_given, mut f_given) = (false, false);
             while let Some(a) = sp.next().unwrap_or_else(|e| die(e)) {
                 match a {
                     Long("all-roots") => all = true,
@@ -245,6 +246,7 @@ fn main() {
                     ),
                     Short('l') | Long("files-with-matches") => o.files_only = true,
                     Short('m') | Long("max-matches") => {
+                        m_given = true;
                         o.max_matches = sp
                             .value()
                             .unwrap_or_else(|e| die(e))
@@ -252,6 +254,7 @@ fn main() {
                             .unwrap_or_else(|e| die(e))
                     }
                     Long("max-files") => {
+                        f_given = true;
                         o.max_files = sp
                             .value()
                             .unwrap_or_else(|e| die(e))
@@ -277,6 +280,14 @@ fn main() {
             }
             if pos.is_empty() {
                 die("search needs a PATTERN");
+            }
+            // CLI-only cap so a careless query cannot flood a small model's context:
+            // -m bounds files too under -l; with neither flag, 200 matches / 200 files.
+            if !m_given {
+                o.max_matches = 200;
+            }
+            if o.files_only && !f_given {
+                o.max_files = o.max_matches.min(o.max_files);
             }
             o.pattern = pos[0].clone();
             o.root = match pos.get(1) {

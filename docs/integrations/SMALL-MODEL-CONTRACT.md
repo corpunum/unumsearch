@@ -30,7 +30,8 @@ Time is dominated by process start on a small tree; the saving that matters for 
 step 1 is about 8x smaller than the full match list, and step 3 reads about 40 lines instead of a file.
 Bytes to tokens uses 4 B per token (an estimate, not a tokenizer count). Latency on large trees
 is partly measured: `search -l -F "def " /data2` (208k files, a very common string) took 1.4 s and returned 2.9 MB
-when uncapped, which is why step 1 always carries `-m 20`. A capped query on a rare string there is still unmeasured (UNVERIFIED).
+(20,000 paths) on the old CLI, where `-m` did not cap `-l`. Now `-l` obeys `-m` (20 paths) and the CLI
+defaults to 200; older binaries still flood, so keep `-m 20` in the command. A capped query on a rare string there is still unmeasured (UNVERIFIED).
 
 ## Golden test (to run through s-unumpingpong when its runner is ready)
 Task: "which file defines `mergeFastSearchConfig` and what does it return on empty input?" in ~/main.
