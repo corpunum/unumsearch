@@ -2,7 +2,11 @@
 
 Update this file with every change that alters state, open work or how to ship. Newest state on top.
 
-## Paused (2026-11-12 17:22 EET until Thu 2026-11-19 10:00 EET, savings mode)
+## Resumed 2026-12-03 23:5x EET (s-unumsearch restarted; savings pause is over)
+
+On main (cff02fb): the queued skill wording, `overflow_bench`, no_gitignore_roots, CLI default cap 200 and the small-model contract doc are all shipped. Exclude-matcher sharing finished as e6e120b (worktree ~/unumsearch-wt-excl2; fmt, clippy, win+mac check, full tests pass; queued in unumship 2026-12-03, confirm shipped). Still open: 0.1.13 release, crates.io publish. The list below is the 11-12 pause note, kept for the exclude-matcher details.
+
+## (old) Paused 2026-11-12 17:22 EET
 
 Session s-unumsearch is paused by the owner's savings mode. Where things stand:
 - **Released and live:** v0.1.12 (tag on 32ac242, crates.io, daemon `unumsearch.service` at
