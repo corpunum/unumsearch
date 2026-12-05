@@ -4,7 +4,9 @@ How the numbers in the [README](../README.md) were measured, with the weak spots
 
 ## Whole tree and one repository
 
-Measured 2026-10-09 on the author's machine (16-core/32-thread Ryzen AI MAX+ 395, 128 GB
+Measured 2026-10-09 (whole-tree rows: version not recorded; first published in the v0.1.4 release
+commit `08c5e29`, and the note below says a v0.1.4 run and a v0.1.3 run were both taken that
+morning; one-repository rows: v0.1.3) on the author's machine (16-core/32-thread Ryzen AI MAX+ 395, 128 GB
 unified memory, NVMe, Linux; a 92 GB local LLM was resident and serving during the runs, so
 absolute numbers carry its noise). Corpus: the author's working tree, 247,535 files and 4.0 GB of
 text after exclusions in 707 units (about 80 checkouts of one JavaScript monorepo, hundreds of
@@ -21,13 +23,13 @@ are across the 20 medians, and the whole pass is repeated three times (the media
 shown). Warm page cache unless stated. The script builds a private index and serves it from a
 private daemon, so it never touches a running one.
 
-| Whole tree, 247k files (all roots) | p50 | p95 | worst query |
+| Whole tree, 247k files (all roots), 2026-10-09, version not recorded | p50 | p95 | worst query |
 | --- | --- | --- | --- |
 | ripgrep 15.1 (no index) | 347 ms | 482 ms | 541 ms |
 | **unumsearch daemon** (HTTP) | **64 ms** | **163 ms** | **381 ms** |
 | unumsearch CLI (new process per query) | 91 ms | 198 ms | 413 ms |
 
-| One repository, 3.7k files | p50 | p95 | worst query |
+| One repository, 3.7k files, 2026-10-09, v0.1.3 | p50 | p95 | worst query |
 | --- | --- | --- | --- |
 | ripgrep 15.1 (no index) | 9.8 ms | 12 ms | 13 ms |
 | **unumsearch daemon** (HTTP) | **2.3 ms** | 6.7 ms | 13 ms |
@@ -70,7 +72,7 @@ What does an agent get if it keeps searching while a checkout replaces thousands
 tree, then switches `--from` -> `--to` -> `--from` while one client sends the queries back to back
 over HTTP. Every answer's latency and `fresh`/`complete` flags are recorded, and every answer that
 started after the checkout finished and claimed `fresh` + `complete` is compared with rg on the
-new tree. Measured 2026-10-10, v0.1.6 against v0.1.7 run back to back on the same clones, same
+new tree. Measured 2026-10-10 (v0.1.12 row: 2026-11-13), v0.1.6 against v0.1.7 run back to back on the same clones, same
 machine as above (a local LLM serving throughout), warm cache, files-only regex queries, two
 directions per pair (shown as `a / b`).
 
@@ -84,7 +86,14 @@ directions per pair (shown as `a / b`).
 | | **0.1.7** | 14,856 | 2.9 / 3.2 s | **6.7 / 7.0 s** | **6.6 / 6.5 s** | 26 / 66 / 106 ms; 27 / 71 / 126 ms | 21 / 56 ms | 760 checked, **0 wrong** |
 | Linux, v6.6 <-> v6.1 | 0.1.6 | 44,686 | 3.0 / 2.6 s | 20.2 / 22.6 s | 19.9 / 22.4 s | 12 / 33 / 69 ms; 12 / 35 / 55 ms | 9.0 / 23 ms | 1,507 checked, **0 wrong** |
 | | **0.1.7** | 44,686 | 3.0 / 2.9 s | **7.5 / 6.4 s** | **7.3 / 6.2 s** | 13 / 39 / 74 ms; 13 / 42 / 75 ms | 10 / 30 ms | 1,483 checked, **0 wrong** |
+| | 0.1.12 (2026-11-13, busy machine) | 44,686 | not recorded | 12.4 / 12.6 s | not recorded | not recorded | not recorded | 1,508 checked, **0 wrong** |
 
+- **The v0.1.12 row** was measured 2026-11-13, a month after the others, on a busy machine (other
+  jobs held CPU leases), one run per direction, same Linux v6.6 <-> v6.1 pair and
+  `queries-kernel.json`. It is not the norm and not comparable with the idle-machine rows above;
+  the columns marked "not recorded" were not kept (only `rebuild_window_s` and the correctness
+  count are in [`showcase.facts.json`](showcase.facts.json)). All other rows in this table are
+  2026-10-10.
 - **Queries.** OpenUnum: the first 12 of [`queries-agent.json`](../bench/queries-agent.json). Linux:
   12 kernel regexes ([`queries-kernel.json`](../bench/queries-kernel.json)) that match 686 to
   17,169 files each; every answer returns all matching paths, so most of those milliseconds are
