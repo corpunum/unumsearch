@@ -1,15 +1,24 @@
 # Changelog
 
-## Unreleased
+## v0.1.13 (2026-12-08)
 
 - **CLI `search` has a default cap, and `-m` bounds files under `-l`.** Before, `-l` ignored `-m` and
   could print up to 20,000 paths (2.9 MB for a common string on the rig). The CLI now defaults to 200
   matches (was 1000) and, with `-l`, `-m` also caps the file list (`--max-files` overrides). The
-  library and HTTP API defaults are unchanged. Aimed at small-context workers.
-
-## Unreleased
-
+  library and HTTP API defaults are unchanged. Aimed at small-context workers
+  (`docs/integrations/SMALL-MODEL-CONTRACT.md`).
 - **`no_gitignore_roots`**: roots (or directories below them) whose walk ignores `.gitignore`/`.ignore` files, for trees whose allowlist-style `.gitignore` hides most of their files. `excludes` and secret excludes still apply.
+- **Faster listing of small units: one compiled exclude pattern set is shared by all unit roots.**
+  Each unit's matcher holds only its root and matches paths relative to it. On the rig's 2,118
+  units a small unit's listing went from 1.75-2.48 s to 0.58-0.87 s per pass (builder's measurement
+  during development), memory unchanged. `tests/list_equiv.rs` checks cached against uncached
+  matching.
+- **Linux: after an event-queue overflow, units are marked unwatched before their watches are
+  dropped.** A status read during the unwatch loop could call a unit `fresh` (seen in 4 of 5
+  forced overflows). `examples/overflow_bench.rs` forces an overflow and times the recovery
+  (2,117 units, 18,891 watches: fresh again 10 to 12 s after the overflow, linear).
+- **Agent Skill wording**: the directory argument may come before or after options; where errors
+  go and their exit code.
 
 ## v0.1.12 (2026-11-12) - Watches That Stay True
 
