@@ -2,6 +2,10 @@
 
 Update this file with every change that alters state, open work or how to ship. Newest state on top.
 
+## 2026-12-08 09:4x EET
+
+Exclude-matcher sharing shipped (45fc7c0 on main, range-diff identical to e6e120b). Release 0.1.13 commit 1e236d2 (worktree ~/worktrees/unumsearch-0113; fmt, clippy, tests pass under lease) queued in unumship. Next: when shipped green, `unumship release --repo unumsearch --tag v0.1.13`; crates.io publish needs the owner's `cargo login` (ask corpunum-138). Cleanup after ship: worktrees ~/unumsearch-wt-{doc,excl,excl2,inot,bench}.
+
 ## Resumed 2026-12-03 23:5x EET (s-unumsearch restarted; savings pause is over)
 
 On main (cff02fb): the queued skill wording, `overflow_bench`, no_gitignore_roots, CLI default cap 200 and the small-model contract doc are all shipped. Exclude-matcher sharing finished as e6e120b (worktree ~/unumsearch-wt-excl2; fmt, clippy, win+mac check, full tests pass; queued in unumship 2026-12-03, confirm shipped). Still open: 0.1.13 release, crates.io publish. The list below is the 11-12 pause note, kept for the exclude-matcher details.
