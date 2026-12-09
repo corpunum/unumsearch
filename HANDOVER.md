@@ -4,9 +4,9 @@ Update this file with every change that alters state, open work or how to ship. 
 
 ## 2026-12-09 (current; quota brake until 12-10 10:00 EET: no Claude subagents)
 
+- **12-09 ~22:3x EET: v0.1.13 DEPLOYED** (daemon /health on :7781 shows 0.1.13 cd0767da3e29, status fresh; rollback binary ~/.local/bin/unumsearch.bak-0.1.12-20261209). Leftover worktrees removed. Release runbook: docs/RELEASE-RUNBOOK.md (skill-ready; register as an OpenUnum skill via s-openunum, not done).
 - **v0.1.13 tagged and pushed** (main cd0767d, unumship bundle green, tag via `unumship release --repo unumsearch --tag v0.1.13`). Not yet confirmed: release workflow artifacts, daemon deploy (`unumsearch.service`; rollback binary `~/.local/bin/unumsearch.bak-0.1.11` is old, make a fresh .bak before swapping).
 - **Open:** (1) crates.io publish of unum-usage 0.1.0 then unumsearch 0.1.13: needs the owner's `cargo login`, ask via corpunum-138/82; (2) Windows watcher issue #7 follow-up; (3) index freshness on large trees; (4) release runbook as an OpenUnum skill (worktree, `lease.sh run heavy-cpu` gates, `unumship request --repo unumsearch --chain tip`, `unumship release`, bump `docs/showcase.facts.json`).
-- **Cleanup once idle:** worktrees ~/unumsearch-wt-{doc,excl,excl2,inot,bench}, ~/worktrees/unumsearch-0113 (all shipped).
 - **Traps:** unumship wants the registered name `unumsearch`, not a path; never `--chain range`; no full test runs outside a lease; local `main` may lag origin, use `git pull --ff-only`.
 
 ## 2026-12-08 09:4x EET
