@@ -4,6 +4,8 @@ Update this file with every change that alters state, open work or how to ship. 
 
 ## 2026-12-10 ~08:3x EET: resume after the rig reboot (current)
 
+- **08:4x EET after boot:** `unumsearch.service` was enabled but inactive (no journal entry this boot, cause UNVERIFIED); started by hand, /health 0.1.13, status fresh (309k files). If it happens again, check `systemctl --user` ordering/linger with s-infra. Local main is ahead 1 (docs-only HANDOVER, unshipped).
+
 Local main == origin/main (b424962), nothing in flight, no open worktrees of mine. After boot: run handover-check, confirm `unumsearch.service` is active (`curl -s localhost:7781/health` shows 0.1.13), and WAIT for s-infra's "GPU healthy" note before any GPU job (none planned). Quota ~91% until the 10:00 reset: only needed work. Next: register docs/RELEASE-RUNBOOK.md as a skill (s-openunum), crates.io publish (owner `cargo login`), confirm the release workflow ran for v0.1.13 (no gh polling: unumship status). The 12-09 brake is cancelled (brake line is 96%).
 
 ## 2026-12-09
