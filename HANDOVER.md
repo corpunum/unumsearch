@@ -2,7 +2,22 @@
 
 Update this file with every change that alters state, open work or how to ship. Newest state on top.
 
-## 2026-12-10 ~08:3x EET: resume after the rig reboot (current)
+## 2026-12-10 PAUSED (owner order: all sessions paused at 10:00 EET; Agy-ready summary)
+
+**State:** unumsearch v0.1.13 released: tag v0.1.13 = cd0767d on origin/main; rig daemon `unumsearch.service` runs it (health: `curl -s localhost:7781/health` -> version 0.1.13; `unumsearch status` -> fresh). Binary ~/.local/bin/unumsearch. All feature work is shipped; no worktrees of mine remain; no loops, crons or subagents running.
+**Local-only:** 2 docs-only HANDOVER commits on local main not yet in unumship (queue with `unumship request --repo unumsearch --worktree ~/unumsearch --sha $(git rev-parse HEAD) --summary "HANDOVER (docs only)"`; chain of unshipped commits queues in order).
+**Open items:**
+1. crates.io publish: unum-usage 0.1.0 first, then unumsearch 0.1.13. Needs the owner's `cargo login` (ask the orchestrator; never ask the owner directly).
+2. Register docs/RELEASE-RUNBOOK.md as an OpenUnum skill (s-openunum owns the skills tree; do not edit ~/main).
+3. Confirm the v0.1.13 release workflow produced artifacts (use `unumship status --json`, no gh polling).
+4. After the 12-10 boot the daemon was enabled but inactive (cause UNVERIFIED; started by hand): if it recurs, ask s-infra about user-unit ordering.
+5. Windows watcher issue #7 follow-up; index freshness on very large trees (measured: overflow recovery 10-12 s on 18.9k watches).
+**Rollback:** `cp -p ~/.local/bin/unumsearch.bak-0.1.12-20261209 ~/.local/bin/unumsearch && systemctl --user restart unumsearch.service`.
+**How to ship / release:** docs/RELEASE-RUNBOOK.md (worktree, `lease.sh run heavy-cpu` gates, unumship request/release, deploy and verify).
+**Traps:** unumship takes the registered repo name `unumsearch`, not a path, and needs `--summary`; never `--chain range` from a simulated tip; no full test runs outside a lease; never edit the main checkout for features; local main can diverge from origin after unumship rebases (check `git cherry origin/main HEAD`, then `git reset --hard origin/main`).
+**Pointers:** brief ~/UnumOrchestrator/sessions/s-unumsearch.md; rules ~/UnumOrchestrator/sessions/ONBOARDING.md; CHANGELOG.md; docs/.
+
+## 2026-12-10 ~08:3x EET: resume after the rig reboot (superseded by the section above)
 
 - **08:4x EET after boot:** `unumsearch.service` was enabled but inactive (no journal entry this boot, cause UNVERIFIED); started by hand, /health 0.1.13, status fresh (309k files). If it happens again, check `systemctl --user` ordering/linger with s-infra. Local main is ahead 1 (docs-only HANDOVER, unshipped).
 
