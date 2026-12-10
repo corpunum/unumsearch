@@ -2,7 +2,11 @@
 
 Update this file with every change that alters state, open work or how to ship. Newest state on top.
 
-## 2026-12-09 (current; quota brake until 12-10 10:00 EET: no Claude subagents)
+## 2026-12-10 ~08:3x EET: resume after the rig reboot (current)
+
+Local main == origin/main (b424962), nothing in flight, no open worktrees of mine. After boot: run handover-check, confirm `unumsearch.service` is active (`curl -s localhost:7781/health` shows 0.1.13), and WAIT for s-infra's "GPU healthy" note before any GPU job (none planned). Quota ~91% until the 10:00 reset: only needed work. Next: register docs/RELEASE-RUNBOOK.md as a skill (s-openunum), crates.io publish (owner `cargo login`), confirm the release workflow ran for v0.1.13 (no gh polling: unumship status). The 12-09 brake is cancelled (brake line is 96%).
+
+## 2026-12-09
 
 - **12-09 ~22:3x EET: v0.1.13 DEPLOYED** (daemon /health on :7781 shows 0.1.13 cd0767da3e29, status fresh; rollback binary ~/.local/bin/unumsearch.bak-0.1.12-20261209). Leftover worktrees removed. Release runbook: docs/RELEASE-RUNBOOK.md (skill-ready; register as an OpenUnum skill via s-openunum, not done).
 - **v0.1.13 tagged and pushed** (main cd0767d, unumship bundle green, tag via `unumship release --repo unumsearch --tag v0.1.13`). Not yet confirmed: release workflow artifacts, daemon deploy (`unumsearch.service`; rollback binary `~/.local/bin/unumsearch.bak-0.1.11` is old, make a fresh .bak before swapping).
