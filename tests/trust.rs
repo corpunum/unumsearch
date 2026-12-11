@@ -631,3 +631,21 @@ fn nested_configured_root_is_kept_when_the_outer_one_ignores_it() {
     .unwrap();
     assert_eq!(v["result"]["files"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn http_health_requires_the_token_when_configured() {
+    let d = start("auth_token = \"s3cret-token\"\n");
+    let (code, _) = http(d.port, "GET /health HTTP/1.1", &[], "").unwrap();
+    assert_eq!(code, 401);
+    let (code, _) = http(
+        d.port,
+        "GET /health HTTP/1.1",
+        &[("X-Unumsearch-Token", "s3cret-token".into())],
+        "",
+    )
+    .unwrap();
+    assert_eq!(code, 200);
+    let d2 = start("");
+    let (code, _) = http(d2.port, "GET /health HTTP/1.1", &[], "").unwrap();
+    assert_eq!(code, 200);
+}
