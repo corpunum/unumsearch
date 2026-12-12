@@ -12,6 +12,7 @@
 pub mod api;
 pub mod config;
 pub mod engine;
+pub mod fuzzy_automaton_verify;
 pub mod hybrid_rank_verify;
 pub mod query_planner_verify;
 pub mod shard;
