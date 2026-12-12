@@ -10,6 +10,7 @@
 //! * [`api`]: the request surface shared by every front-end.
 
 pub mod api;
+pub mod bm25f_simhash_dedup;
 pub mod config;
 pub mod engine;
 pub mod fuzzy_automaton_verify;
