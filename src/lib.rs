@@ -15,6 +15,7 @@ pub mod config;
 pub mod engine;
 pub mod fuzzy_automaton_verify;
 pub mod fuzzy_phrase_matcher;
+pub mod hybrid_quant_rerank;
 pub mod hybrid_rank_verify;
 pub mod query_planner_verify;
 pub mod shard;
