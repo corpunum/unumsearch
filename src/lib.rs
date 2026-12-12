@@ -12,6 +12,7 @@
 pub mod api;
 pub mod config;
 pub mod engine;
+pub mod hybrid_rank_verify;
 pub mod shard;
 pub mod trigram;
 pub mod verify;
