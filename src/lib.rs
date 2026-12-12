@@ -12,6 +12,7 @@
 pub mod api;
 pub mod blockmax_wand_rm3;
 pub mod bm25f_simhash_dedup;
+pub mod colbert_late_interaction;
 pub mod config;
 pub mod engine;
 pub mod fuzzy_automaton_verify;
