@@ -10,6 +10,7 @@
 //! * [`api`]: the request surface shared by every front-end.
 
 pub mod api;
+pub mod blockmax_wand_rm3;
 pub mod bm25f_simhash_dedup;
 pub mod config;
 pub mod engine;
