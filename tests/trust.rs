@@ -649,3 +649,93 @@ fn http_health_requires_the_token_when_configured() {
     let (code, _) = http(d2.port, "GET /health HTTP/1.1", &[], "").unwrap();
     assert_eq!(code, 200);
 }
+
+#[test]
+fn user_negated_excludes_cannot_reindex_secrets() {
+    let (t, root) = repo();
+    write(&root, ".env", "secret_env_token=1\n");
+    write(&root, "tls.key", "secret_key_token=1\n");
+    write(&root, "secrets.json", "{\"k\":\"secret_json_token\"}\n");
+    write(&root, "dist/bundle.js", "visible_dist_token\n");
+    let mut c = cfg(t.path(), &[&root]);
+    // Attempt to re-include secrets and a default-excluded build dir via gitignore negation.
+    c.excludes = vec![
+        "!.env".into(),
+        "!*.key".into(),
+        "!secrets.json".into(),
+        "!dist/".into(),
+        "!dist/**".into(),
+    ];
+    let e = Engine::open(c, true).unwrap();
+    e.index_all(false);
+    for pat in ["secret_env_token", "secret_key_token", "secret_json_token"] {
+        let r = e
+            .search(&SearchOpts {
+                pattern: pat.into(),
+                root: root.clone(),
+                files_only: true,
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(
+            r.files.is_empty(),
+            "secret matched despite SECRET_EXCLUDES for {pat}: {:?}",
+            r.files
+        );
+    }
+    // Non-secret default excludes can still be overridden by user config.
+    let r = e
+        .search(&SearchOpts {
+            pattern: "visible_dist_token".into(),
+            root: root.clone(),
+            files_only: true,
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(r.files.len(), 1);
+}
+
+#[test]
+fn http_rejects_duplicate_or_smuggled_host_and_oversized_lookup() {
+    let d = start("");
+    // Malformed bracketed IPv6 Host smuggling.
+    let (code, _) = http(
+        d.port,
+        "GET /status HTTP/1.1",
+        &[("Host", "[::1]evil.example.com".into())],
+        "",
+    )
+    .unwrap();
+    assert_eq!(code, 403);
+    // Duplicate Host headers (RFC 9112 §3.2).
+    let (code, _) = http(
+        d.port,
+        "GET /status HTTP/1.1",
+        &[
+            ("Host", format!("localhost:{}", d.port)),
+            ("Host", "evil.example.com".into()),
+        ],
+        "",
+    )
+    .unwrap();
+    assert_eq!(code, 403);
+    // Confined lookup enforces MAX_PATTERN_BYTES per pattern.
+    let body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "lookup",
+        "params": {
+            "root": d.root.to_string_lossy(),
+            "patterns": ["visible_token", "a".repeat(20_000)]
+        }
+    })
+    .to_string();
+    let (code, v) = http(d.port, "POST /rpc HTTP/1.1", &[], &body).unwrap();
+    assert_eq!(code, 200);
+    assert!(
+        v["error"]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("pattern too long")),
+        "{v}"
+    );
+}

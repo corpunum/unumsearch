@@ -402,13 +402,16 @@ impl Config {
             .min(8)
     }
 
-    /// All exclude lines in gitignore syntax, secrets first.
+    /// All exclude lines in gitignore syntax, secrets last so last-match-wins
+    /// rules in `excludes` (e.g. `!.env`, `!*.key`) can override default
+    /// excludes but can never re-include a secret location.
     pub fn exclude_lines(&self) -> Vec<String> {
-        let mut v: Vec<String> = SECRET_EXCLUDES.iter().map(|s| s.to_string()).collect();
+        let mut v: Vec<String> = Vec::new();
         if self.default_excludes {
             v.extend(DEFAULT_EXCLUDES.iter().map(|s| s.to_string()));
         }
         v.extend(self.excludes.iter().cloned());
+        v.extend(SECRET_EXCLUDES.iter().map(|s| s.to_string()));
         v
     }
 }

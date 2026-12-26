@@ -120,13 +120,33 @@ fn header<'a>(req: &'a tiny_http::Request, name: &'static str) -> Option<&'a str
 }
 
 /// `Host` names this server answers to: loopback names, plus the host part of
-/// the configured listen address.
+/// the configured listen address. Rejects malformed ports and trailing text
+/// after bracketed IPv6 literals (e.g. `[::1]evil.com`).
 fn host_ok(host: &str, listen: &str) -> bool {
     let h = host.trim();
+    if h.is_empty() || h.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+        return false;
+    }
     let name = if let Some(rest) = h.strip_prefix('[') {
-        rest.split(']').next().unwrap_or("")
+        let Some((addr, after)) = rest.split_once(']') else {
+            return false;
+        };
+        if !after.is_empty() {
+            let Some(port) = after.strip_prefix(':') else {
+                return false;
+            };
+            if port.is_empty() || port.parse::<u16>().is_err() {
+                return false;
+            }
+        }
+        addr
+    } else if let Some((n, port)) = h.rsplit_once(':') {
+        if port.is_empty() || port.parse::<u16>().is_err() {
+            return false;
+        }
+        n
     } else {
-        h.rsplit_once(':').map_or(h, |(n, _)| n)
+        h
     };
     let lname = listen
         .rsplit_once(':')
@@ -137,6 +157,20 @@ fn host_ok(host: &str, listen: &str) -> bool {
         || name
             .parse::<std::net::IpAddr>()
             .is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Every `Host` header must be valid and there must be at most one (RFC 9112 §3.2).
+fn host_headers_ok(req: &tiny_http::Request, listen: &str) -> bool {
+    let mut hosts = req
+        .headers()
+        .iter()
+        .filter(|h| h.field.equiv("Host"))
+        .map(|h| h.value.as_str());
+    match (hosts.next(), hosts.next()) {
+        (None, _) => true,
+        (Some(h), None) => host_ok(h, listen),
+        (Some(_), Some(_)) => false,
+    }
 }
 
 fn token_ok(req: &tiny_http::Request, token: &str) -> bool {
@@ -186,7 +220,7 @@ pub fn serve(engine: Arc<Engine>) {
                 respond(req, 414, &json!({"ok": false, "error": "URL too long"}));
                 continue;
             }
-            if !header(&req, "Host").is_none_or(|h| host_ok(h, &engine.cfg.listen)) {
+            if !host_headers_ok(&req, &engine.cfg.listen) {
                 respond(req, 403, &json!({"ok": false, "error": "bad Host header"}));
                 continue;
             }
@@ -265,5 +299,24 @@ mod tests {
         assert_eq!(h["version"], env!("CARGO_PKG_VERSION"));
         assert!(!h["git_sha"].as_str().unwrap().is_empty());
         assert_eq!(h["started_at"], "2026-11-11T15:39:00Z");
+    }
+    #[test]
+    fn host_ok_rejects_malformed_ipv6_and_ports() {
+        let listen = "127.0.0.1:7781";
+        assert!(host_ok("localhost", listen));
+        assert!(host_ok("LOCALHOST:7781", listen));
+        assert!(host_ok("127.0.0.1:7781", listen));
+        assert!(host_ok("[::1]", listen));
+        assert!(host_ok("[::1]:7781", listen));
+        // Trailing text after ']', unclosed '[', invalid/empty ports, foreign hosts.
+        assert!(!host_ok("[::1]evil.com", listen));
+        assert!(!host_ok("[::1].evil.com:7781", listen));
+        assert!(!host_ok("[::1", listen));
+        assert!(!host_ok("[::1]:", listen));
+        assert!(!host_ok("[::1]:notaport", listen));
+        assert!(!host_ok("localhost:99999", listen));
+        assert!(!host_ok("localhost:", listen));
+        assert!(!host_ok("evil.example.com", listen));
+        assert!(!host_ok("", listen));
     }
 }

@@ -316,6 +316,8 @@ fn guard(engine: &Engine, method: &str, params: &Value, scope: Scope) -> Result<
             .or_else(|| s(&p, "q"))
             .is_some_and(|x| x.len() > MAX_PATTERN_BYTES)
             || s(&p, "regex").is_some_and(|x| x.len() > MAX_PATTERN_BYTES)
+            || s(&p, "fuzzy").is_some_and(|x| x.len() > MAX_PATTERN_BYTES)
+            || (method == "lookup" && patterns(&p).iter().any(|x| x.len() > MAX_PATTERN_BYTES))
         {
             return Err("pattern too long".into());
         }
