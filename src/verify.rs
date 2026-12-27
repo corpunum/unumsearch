@@ -23,11 +23,28 @@ pub const SNIFF: usize = 8 * 1024;
 pub fn read_text(p: &Path, cap: u64, buf: &mut Vec<u8>) -> bool {
     use std::io::Read;
     buf.clear();
-    let Ok(f) = File::open(p) else { return false };
-    let hint = f.metadata().map(|m| m.len()).unwrap_or(0);
-    if hint > cap {
+    // Refuse symlinks, FIFOs, devices and directories before opening so a
+    // symlink swapped into an indexed path can never read outside the corpus
+    // and a FIFO can never block verification.
+    let Ok(lmd) = std::fs::symlink_metadata(p) else {
+        return false;
+    };
+    if !lmd.file_type().is_file() || lmd.len() > cap {
         return false;
     }
+    let Ok(f) = File::open(p) else { return false };
+    let Ok(fmd) = f.metadata() else { return false };
+    if !fmd.is_file() || fmd.len() > cap {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if fmd.dev() != lmd.dev() || fmd.ino() != lmd.ino() {
+            return false;
+        }
+    }
+    let hint = fmd.len();
     buf.reserve(hint as usize + 1);
     let head = (&f).take(SNIFF as u64).read_to_end(buf);
     if head.is_err() || memchr(0, buf).is_some() {
@@ -409,6 +426,16 @@ mod tests {
         std::fs::write(&exact, vec![b'a'; SNIFF + 5]).unwrap();
         assert!(read_text(&exact, (SNIFF + 5) as u64, &mut buf));
         assert!(!read_text(&exact, (SNIFF + 4) as u64, &mut buf));
+        #[cfg(unix)]
+        {
+            let link = dir.join("link.txt");
+            let _ = std::fs::remove_file(&link);
+            std::os::unix::fs::symlink(&text, &link).unwrap();
+            assert!(
+                !read_text(&link, 1 << 20, &mut buf),
+                "symlinks must be refused"
+            );
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -57,7 +57,7 @@ GLOBAL:
 
 /// `-h`/`--help` anywhere: the usage text on stdout, exit 0.
 fn help() -> ! {
-    print!("{USAGE}");
+    out_raw(USAGE);
     usage::cmd_exit(0)
 }
 
@@ -69,6 +69,15 @@ fn bad(a: lexopt::Arg<'_>) -> ! {
 fn die(msg: impl std::fmt::Display) -> ! {
     eprintln!("unumsearch: {msg}");
     usage::cmd_exit(2)
+}
+
+/// Write raw text to stdout; a closed pipe (`| head`) ends the process quietly.
+fn out_raw(text: &str) {
+    use std::io::Write;
+    let mut o = std::io::stdout().lock();
+    if o.write_all(text.as_bytes()).is_err() {
+        usage::cmd_exit(0);
+    }
 }
 
 /// Write a line to stdout; a closed pipe (`| head`) ends the process quietly.
@@ -148,13 +157,13 @@ fn main() {
                 )
             }
             Short('h') | Long("help") => {
-                print!("{USAGE}");
+                out_raw(USAGE);
                 return;
             }
             // JSON is the default output; accepted before the command too.
             Long("json") => {}
             Short('V') | Long("version") => {
-                println!("unumsearch {}", env!("CARGO_PKG_VERSION"));
+                out(&format!("unumsearch {}", env!("CARGO_PKG_VERSION")));
                 return;
             }
             Value(v) => {
@@ -166,7 +175,7 @@ fn main() {
         }
     }
     let Some(cmd) = cmd else {
-        print!("{USAGE}");
+        out_raw(USAGE);
         usage::cmd_exit(2);
     };
 

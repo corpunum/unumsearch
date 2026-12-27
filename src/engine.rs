@@ -2217,8 +2217,8 @@ impl Engine {
                     // Keep one line; false once the caps say no more can be
                     // returned (the same stop point as the per-line loop).
                     let mut keep = |ln: usize, line: &[u8]| -> bool {
-                        let text =
-                            String::from_utf8_lossy(&line[..line.len().min(2000)]).into_owned();
+                        let cut = utf8_floor_boundary(line, 2000);
+                        let text = String::from_utf8_lossy(&line[..cut]).into_owned();
                         b += ps.len() + text.len() + ITEM_OVERHEAD;
                         ms.push(Match {
                             path: ps.clone(),
@@ -2574,6 +2574,39 @@ pub fn rss_bytes() -> Option<u64> {
     }
 }
 
+/// Truncate `bytes` to at most `limit` bytes without splitting a valid trailing
+/// multi-byte UTF-8 sequence (so `String::from_utf8_lossy` never injects a
+/// spurious U+FFFD at the end of valid UTF-8 text).
+pub fn utf8_floor_boundary(bytes: &[u8], limit: usize) -> usize {
+    if bytes.len() <= limit {
+        return bytes.len();
+    }
+    let mut pos = limit;
+    while pos > 0 && limit - pos < 4 && (bytes[pos - 1] & 0xC0) == 0x80 {
+        pos -= 1;
+    }
+    if pos == 0 {
+        return limit;
+    }
+    let start = pos - 1;
+    let width = match bytes[start] {
+        0xC2..=0xDF => 2,
+        0xE0..=0xEF => 3,
+        0xF0..=0xF4 => 4,
+        _ => return limit,
+    };
+    if start + width > limit
+        && matches!(
+            std::str::from_utf8(&bytes[start..limit]),
+            Err(e) if e.valid_up_to() == 0 && e.error_len().is_none()
+        )
+    {
+        start
+    } else {
+        limit
+    }
+}
+
 /// Is `rel` (a unit-relative path) inside the sub-directory `sub` ("" = all)?
 fn in_sub(sub: &str, rel: &str) -> bool {
     sub.is_empty()
@@ -2620,5 +2653,51 @@ pub fn release_memory() {
         unsafe {
             malloc_trim(0);
         }
+    }
+}
+
+#[cfg(test)]
+mod utf8_trunc_tests {
+    use super::utf8_floor_boundary;
+
+    #[test]
+    fn floor_boundary_never_splits_valid_multibyte_utf8() {
+        // 2-byte 'é' straddling byte 2000 (at 1999..2001)
+        let s2 = format!("{}érest", "a".repeat(1999));
+        let cut2 = utf8_floor_boundary(s2.as_bytes(), 2000);
+        assert_eq!(cut2, 1999);
+        assert!(std::str::from_utf8(&s2.as_bytes()[..cut2]).is_ok());
+
+        // 2-byte 'é' fitting cleanly at 1998..2000
+        let s2_fit = format!("{}érest", "a".repeat(1998));
+        assert_eq!(utf8_floor_boundary(s2_fit.as_bytes(), 2000), 2000);
+
+        // 3-byte '—' straddling byte 2000 (at 1998..2001 and 1999..2002)
+        for pad in [1998usize, 1999] {
+            let s3 = format!("{}—tail", "a".repeat(pad));
+            let cut3 = utf8_floor_boundary(s3.as_bytes(), 2000);
+            assert_eq!(cut3, pad);
+            assert_eq!(
+                String::from_utf8_lossy(&s3.as_bytes()[..cut3]),
+                "a".repeat(pad)
+            );
+        }
+
+        // 4-byte emoji '🔥' straddling byte 2000 (at 1997, 1998, 1999)
+        for pad in [1997usize, 1998, 1999] {
+            let s4 = format!("{}🔥tail", "a".repeat(pad));
+            let cut4 = utf8_floor_boundary(s4.as_bytes(), 2000);
+            assert_eq!(cut4, pad);
+            let out = String::from_utf8_lossy(&s4.as_bytes()[..cut4]);
+            assert!(
+                !out.contains('\u{FFFD}'),
+                "spurious replacement char: {out}"
+            );
+        }
+
+        // Complete 4-byte emoji ending exactly at 2000 is preserved.
+        let s4_fit = format!("{}🔥tail", "a".repeat(1996));
+        assert_eq!(utf8_floor_boundary(s4_fit.as_bytes(), 2000), 2000);
+        assert!(String::from_utf8_lossy(&s4_fit.as_bytes()[..2000]).ends_with('🔥'));
     }
 }

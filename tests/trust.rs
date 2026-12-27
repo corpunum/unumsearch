@@ -739,3 +739,149 @@ fn http_rejects_duplicate_or_smuggled_host_and_oversized_lookup() {
         "{v}"
     );
 }
+
+#[test]
+fn long_utf8_match_excerpt_does_not_corrupt_multibyte_chars() {
+    let (t, root) = repo();
+    // Place a 4-byte emoji straddling the 2000-byte line excerpt cut after the match token.
+    let prefix = format!(
+        "visible_token {}",
+        "x".repeat(1998 - "visible_token ".len())
+    );
+    assert_eq!(prefix.len(), 1998);
+    write(&root, "src/utf8.txt", &format!("{prefix}🔥suffix\n"));
+    let e = Engine::open(cfg(t.path(), &[&root]), true).unwrap();
+    e.index_all(false);
+    let r = e
+        .search(&SearchOpts {
+            pattern: "visible_token".into(),
+            root: root.clone(),
+            globs: vec!["src/utf8.txt".into()],
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!(r.matches.len(), 1);
+    let line = &r.matches[0].text;
+    assert!(
+        !line.contains('\u{FFFD}'),
+        "corrupted UTF-8 excerpt: {line}"
+    );
+    assert_eq!(line.len(), 1998);
+}
+
+#[cfg(unix)]
+#[test]
+fn symlink_swapped_after_indexing_is_refused_during_verify() {
+    let (t, root) = repo();
+    let outside = t.path().join("outside");
+    write(
+        &outside,
+        "secret.txt",
+        "visible_token leaked_from_outside\n",
+    );
+    let e = Engine::open(cfg(t.path(), &[&root]), true).unwrap();
+    e.index_all(false);
+
+    // Replace an already-indexed regular file with a symlink pointing outside the root
+    // without re-indexing (simulating race before watcher rebuilds the shard).
+    let target_file = root.join("src/a.rs");
+    std::fs::remove_file(&target_file).unwrap();
+    std::os::unix::fs::symlink(outside.join("secret.txt"), &target_file).unwrap();
+
+    let r = e
+        .search(&SearchOpts {
+            pattern: "visible_token".into(),
+            root: root.clone(),
+            ..Default::default()
+        })
+        .unwrap();
+    assert!(
+        r.matches.is_empty() && r.files.is_empty(),
+        "verify followed swapped symlink outside root: {:?}",
+        r.matches
+    );
+}
+
+#[test]
+fn confined_api_caps_name_alias_and_glob_length_and_rpc_utf8() {
+    let d = start("");
+    // `name` is an alias for `regex` in `files`: must enforce MAX_PATTERN_BYTES.
+    let body = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "files",
+        "params": {
+            "root": d.root.to_string_lossy(),
+            "name": "a".repeat(20_000)
+        }
+    })
+    .to_string();
+    let (code, v) = http(d.port, "POST /rpc HTTP/1.1", &[], &body).unwrap();
+    assert_eq!(code, 200);
+    assert!(
+        v["error"]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("pattern too long")),
+        "{v}"
+    );
+
+    // Individual globs must also be capped at MAX_PATTERN_BYTES.
+    let body = json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "search",
+        "params": {
+            "root": d.root.to_string_lossy(),
+            "pattern": "visible_token",
+            "globs": ["a".repeat(20_000)]
+        }
+    })
+    .to_string();
+    let (code, v) = http(d.port, "POST /rpc HTTP/1.1", &[], &body).unwrap();
+    assert_eq!(code, 200);
+    assert!(
+        v["error"]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("glob too long")),
+        "{v}"
+    );
+
+    // Invalid UTF-8 bytes in POST /rpc must return 400 cleanly.
+    let mut s = TcpStream::connect(("127.0.0.1", d.port)).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(10))).ok();
+    let raw_body: &[u8] = &[0xff, 0xfe, b'{', b'}'];
+    let req = format!(
+        "POST /rpc HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n",
+        d.port,
+        raw_body.len()
+    );
+    s.write_all(req.as_bytes()).unwrap();
+    s.write_all(raw_body).unwrap();
+    let mut resp = Vec::new();
+    let _ = s.read_to_end(&mut resp);
+    let resp_text = String::from_utf8_lossy(&resp);
+    assert!(resp_text.starts_with("HTTP/1.1 400 "), "{resp_text}");
+    assert!(resp_text.contains("invalid UTF-8"), "{resp_text}");
+}
+
+#[test]
+fn cli_help_exits_cleanly_on_broken_pipe() {
+    let mut child = bin()
+        .arg("--help")
+        .env("UNUM_USAGE", "off")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    if let Some(stdout) = child.stdout.take() {
+        drop(stdout);
+    }
+    let out = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        out.status.success(),
+        "unumsearch --help failed on closed pipe: status={:?}, stderr={stderr}",
+        out.status
+    );
+    assert!(stderr.trim().is_empty(), "unexpected stderr: {stderr}");
+}

@@ -232,9 +232,21 @@ pub fn serve(engine: Arc<Engine>) {
             }
             let path = url.split('?').next().unwrap_or("").to_string();
             if path == "/rpc" {
-                let mut body = String::new();
-                let _ = req.as_reader().take(MAX_BODY + 1).read_to_string(&mut body);
-                if body.len() as u64 > MAX_BODY {
+                let mut raw = Vec::new();
+                if req
+                    .as_reader()
+                    .take(MAX_BODY + 1)
+                    .read_to_end(&mut raw)
+                    .is_err()
+                {
+                    respond(
+                        req,
+                        400,
+                        &json!({"ok": false, "error": "failed to read request body"}),
+                    );
+                    continue;
+                }
+                if raw.len() as u64 > MAX_BODY {
                     respond(
                         req,
                         413,
@@ -242,9 +254,17 @@ pub fn serve(engine: Arc<Engine>) {
                     );
                     continue;
                 }
+                let Ok(body) = std::str::from_utf8(&raw) else {
+                    respond(
+                        req,
+                        400,
+                        &json!({"ok": false, "error": "invalid UTF-8 request body"}),
+                    );
+                    continue;
+                };
                 // Held until the reply is written (see `Engine::query_slot`).
                 let _slot = engine.query_slot();
-                let reply = super::rpc::handle_line(&engine, &body, api::Scope::Confined)
+                let reply = super::rpc::handle_line(&engine, body, api::Scope::Confined)
                     .unwrap_or(Value::Null);
                 respond(req, 200, &reply);
                 continue;
