@@ -154,7 +154,7 @@ impl AffineRange {
     /// Fractional zero point preserves both endpoints. A constant range
     /// decodes to its minimum and needs no zero point.
     pub fn zero_point(&self) -> Option<f64> {
-        (self.scale > 0.).then(|| -self.min / self.scale)
+        (self.scale > 0.).then_some(-self.min / self.scale)
     }
 }
 
