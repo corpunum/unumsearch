@@ -2,6 +2,13 @@
 
 Update this file with every change that alters state, open work or how to ship. Newest state on top.
 
+## 2026-12-29 13:2x EET: resumed after rig restart (current)
+
+- Daemon was inactive again after boot (second time, cause UNVERIFIED); started by hand, 0.1.13 cd0767d on :7781. Ask s-infra to check why the enabled user unit does not start at boot.
+- origin/main is bc2300d (bundle green): 13 commits from 12-10..12-27 not written by this session (retrieval/quant/sharding verifier modules). Not released, not deployed; not reviewed by me.
+- NOT on main: 69d3777 (branch boost/tool-sweep-20261226: secret exclude precedence, strict Host parsing, lookup pattern caps) and 277a935 (boost/unumsearch-wave9b-20261227: UTF-8-safe truncation, no-symlink verify, caps). Next: independent security review of both, then ship if sound and nobody else owns them.
+- Still open: crates.io publish (owner `cargo login`), release runbook skill (s-openunum), v0.1.13 release artifacts check.
+
 ## 2026-12-10 PAUSED (owner order: all sessions paused at 10:00 EET; Agy-ready summary)
 
 **State:** unumsearch v0.1.13 released: tag v0.1.13 = cd0767d on origin/main; rig daemon `unumsearch.service` runs it (health: `curl -s localhost:7781/health` -> version 0.1.13; `unumsearch status` -> fresh). Binary ~/.local/bin/unumsearch. All feature work is shipped; no worktrees of mine remain; no loops, crons or subagents running.
