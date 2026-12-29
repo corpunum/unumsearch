@@ -295,7 +295,7 @@ pub enum Scope {
 }
 
 /// Limits applied to confined (HTTP) requests.
-pub const MAX_PATTERN_BYTES: usize = 16 * 1024;
+pub const MAX_PATTERN_BYTES: usize = 48 * 1024;
 pub const MAX_RESULT_FILES: usize = 1_000_000;
 pub const MAX_RESULT_MATCHES: usize = 200_000;
 const MAX_GLOBS: usize = 64;

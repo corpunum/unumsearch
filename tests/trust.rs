@@ -396,12 +396,24 @@ fn http_rejects_foreign_host_oversized_bodies_and_bad_tokens() {
     )
     .unwrap();
     assert_eq!(code, 200, "{v}");
-    // A pattern over the cap is refused.
+    // A pattern between old 16 KiB and new 3x (48 KiB) cap is accepted; over cap is refused.
     let (code, _) = http(
         d.port,
         &format!(
             "GET /search?pattern={}&root={} HTTP/1.1",
             "a".repeat(20_000),
+            enc(&d.root)
+        ),
+        &[],
+        "",
+    )
+    .unwrap();
+    assert_eq!(code, 200);
+    let (code, _) = http(
+        d.port,
+        &format!(
+            "GET /search?pattern={}&root={} HTTP/1.1",
+            "a".repeat(unumsearch::api::MAX_PATTERN_BYTES + 1),
             enc(&d.root)
         ),
         &[],
@@ -719,14 +731,14 @@ fn http_rejects_duplicate_or_smuggled_host_and_oversized_lookup() {
     )
     .unwrap();
     assert_eq!(code, 403);
-    // Confined lookup enforces MAX_PATTERN_BYTES per pattern.
+    // Confined lookup enforces MAX_PATTERN_BYTES (48 KiB) per pattern.
     let body = json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "lookup",
         "params": {
             "root": d.root.to_string_lossy(),
-            "patterns": ["visible_token", "a".repeat(20_000)]
+            "patterns": ["visible_token", "a".repeat(unumsearch::api::MAX_PATTERN_BYTES + 1)]
         }
     })
     .to_string();
@@ -805,14 +817,14 @@ fn symlink_swapped_after_indexing_is_refused_during_verify() {
 #[test]
 fn confined_api_caps_name_alias_and_glob_length_and_rpc_utf8() {
     let d = start("");
-    // `name` is an alias for `regex` in `files`: must enforce MAX_PATTERN_BYTES.
+    // `name` is an alias for `regex` in `files`: must enforce MAX_PATTERN_BYTES (48 KiB).
     let body = json!({
         "jsonrpc": "2.0",
         "id": 1,
         "method": "files",
         "params": {
             "root": d.root.to_string_lossy(),
-            "name": "a".repeat(20_000)
+            "name": "a".repeat(unumsearch::api::MAX_PATTERN_BYTES + 1)
         }
     })
     .to_string();
@@ -825,7 +837,7 @@ fn confined_api_caps_name_alias_and_glob_length_and_rpc_utf8() {
         "{v}"
     );
 
-    // Individual globs must also be capped at MAX_PATTERN_BYTES.
+    // Individual globs must also be capped at MAX_PATTERN_BYTES (48 KiB).
     let body = json!({
         "jsonrpc": "2.0",
         "id": 2,
@@ -833,7 +845,7 @@ fn confined_api_caps_name_alias_and_glob_length_and_rpc_utf8() {
         "params": {
             "root": d.root.to_string_lossy(),
             "pattern": "visible_token",
-            "globs": ["a".repeat(20_000)]
+            "globs": ["a".repeat(unumsearch::api::MAX_PATTERN_BYTES + 1)]
         }
     })
     .to_string();
